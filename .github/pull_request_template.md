@@ -7,7 +7,7 @@ Describe the smallest change and issue scope.
 | Criterion | Command | Exit code | Result / blocker |
 |---|---|---:|---|
 | Clean checkout | `python -m unittest discover -s tests -v` |  |  |
-| Positive fixture | `python scripts/verify_evidence.py tests/fixtures/positive-evidence.json` |  |  |
+| Positive fixture | `python scripts/generate_evidence.py --config tests/fixtures/w01-config.json --evidence evidence.json` |  |  |
 | Negative/missing evidence | `python -m unittest discover -s tests -v` |  |  |
 | CI uses same tests | GitHub Actions `acceptance-tests` job |  |  |
 | PR evidence complete | This template |  |  |

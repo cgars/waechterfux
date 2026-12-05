@@ -11,18 +11,19 @@ Reusable architecture and security governance for Fux projects.
 
 ## Local commands
 
-W01 uses Python 3 and the standard library only. From a clean checkout:
+W01 uses Python 3.12.8 and the standard library only. Python 3.12.8 or a compatible 3.12 patch release is the documented local runtime; CI pins 3.12.8. From a clean checkout:
 
 ```text
 python -m unittest discover -s tests -v
-python scripts/verify_evidence.py tests/fixtures/positive-evidence.json
+python scripts/generate_evidence.py --config tests/fixtures/w01-config.json --evidence evidence.json
+python scripts/verify_evidence.py --config tests/fixtures/w01-config.json --evidence evidence.json
 ```
 
-The second command is expected to print `PASS`. Deliberately negative fixtures are exercised by the unittest suite.
+The final command is expected to print `PASS`. The suite must discover at least one test. Deliberately negative fixtures are exercised by the unittest suite.
 
 ## Test strategy
 
-The baseline suite verifies that positive evidence passes and that failed commands, missing evidence files, missing criterion entries, and missing evidence fields are rejected. Tests are written in `tests/test_acceptance.py`; fixtures are in `tests/fixtures/`. A failing test or missing mandatory evidence must produce a nonzero exit and must not be reported as success.
+The baseline suite verifies machine-generated commit-bound evidence, positive and consumer configurations, strict types, stale commits, command mismatches, missing evidence, unknown/duplicate criteria, unresolved blockers, zero discovered tests, and failed mandatory commands. Tests are in `tests/test_acceptance.py`; fixtures are in `tests/fixtures/`. A failing test or missing mandatory evidence produces a nonzero exit.
 
 ## Contributor workflow
 

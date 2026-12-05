@@ -9,6 +9,8 @@
 5. **Evidence fixtures and PR template** communicate pass/fail and require human review.
 6. **Maintainer** approves or rejects a PR and may later configure branch protection.
 
+Machine-generated evidence is created by executing the commands from a validated JSON config. The evidence validator requires the current checkout SHA, exact project and command definitions, integer zero exit codes, passed status, and a minimum discovered-test count. It does not independently attest PR-controlled generator code.
+
 ## Data flow and trust boundaries
 
 ```text

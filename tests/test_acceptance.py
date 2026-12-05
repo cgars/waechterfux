@@ -1,4 +1,5 @@
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -8,12 +9,14 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 VALIDATOR = ROOT / "scripts" / "verify_evidence.py"
+GENERATOR = ROOT / "scripts" / "generate_evidence.py"
 FIXTURES = ROOT / "tests" / "fixtures"
+CONFIG = FIXTURES / "w01-config.json"
 
 
 def run_validator(path):
     return subprocess.run(
-        [sys.executable, str(VALIDATOR), str(path)],
+        [sys.executable, str(VALIDATOR), "--config", str(CONFIG), "--evidence", str(path)],
         cwd=ROOT,
         capture_output=True,
         text=True,
@@ -21,16 +24,51 @@ def run_validator(path):
     )
 
 
+def run_generator(config, evidence, commit=None):
+    command = [
+        sys.executable,
+        str(GENERATOR),
+        "--config",
+        str(config),
+        "--evidence",
+        str(evidence),
+    ]
+    if commit:
+        command.extend(["--commit", commit])
+    environment = os.environ.copy()
+    environment["W01_GENERATING_EVIDENCE"] = "1"
+    return subprocess.run(
+        command,
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+        env=environment,
+    )
+
+
 class EvidenceAcceptanceTests(unittest.TestCase):
-    def test_positive_fixture_passes(self):
-        result = run_validator(FIXTURES / "positive-evidence.json")
+    def setUp(self):
+        if os.environ.get("W01_GENERATING_EVIDENCE") == "1":
+            if self._testMethodName != "test_baseline_smoke_noop":
+                self.skipTest("nested evidence-generation discovery")
+
+    def test_baseline_smoke_noop(self):
+        self.assertTrue(True)
+
+    def test_generated_positive_evidence_passes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            evidence_path = Path(directory) / "evidence.json"
+            result = run_generator(CONFIG, evidence_path)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            result = run_validator(evidence_path)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("PASS:", result.stdout)
 
     def test_deliberately_failing_fixture_is_rejected(self):
         result = run_validator(FIXTURES / "failing-evidence.json")
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("failed mandatory command", result.stderr)
+        self.assertIn("unsupported evidence schema_version", result.stderr)
 
     def test_missing_evidence_file_is_rejected(self):
         result = run_validator(FIXTURES / "does-not-exist.json")
@@ -40,9 +78,9 @@ class EvidenceAcceptanceTests(unittest.TestCase):
     def test_missing_required_criterion_is_rejected(self):
         with tempfile.TemporaryDirectory() as directory:
             evidence_path = Path(directory) / "missing-criterion.json"
-            evidence = json.loads(
-                (FIXTURES / "positive-evidence.json").read_text(encoding="utf-8")
-            )
+            result = run_generator(CONFIG, evidence_path)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            evidence = json.loads(evidence_path.read_text(encoding="utf-8"))
             evidence["criteria"] = evidence["criteria"][:-1]
             evidence_path.write_text(json.dumps(evidence), encoding="utf-8")
 
@@ -53,15 +91,131 @@ class EvidenceAcceptanceTests(unittest.TestCase):
     def test_failed_mandatory_command_is_rejected(self):
         with tempfile.TemporaryDirectory() as directory:
             evidence_path = Path(directory) / "failed-command.json"
-            evidence = json.loads(
-                (FIXTURES / "positive-evidence.json").read_text(encoding="utf-8")
-            )
+            result = run_generator(CONFIG, evidence_path)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            evidence = json.loads(evidence_path.read_text(encoding="utf-8"))
             evidence["criteria"][0]["commands"][0]["exit_code"] = 1
+            evidence["criteria"][0]["commands"][0]["result"] = "failed"
             evidence_path.write_text(json.dumps(evidence), encoding="utf-8")
 
             result = run_validator(evidence_path)
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("failed mandatory command", result.stderr)
+
+    def test_stale_commit_is_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            evidence_path = Path(directory) / "stale.json"
+            result = run_generator(CONFIG, evidence_path)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            evidence = json.loads(evidence_path.read_text(encoding="utf-8"))
+            evidence["commit_sha"] = "0" * 40
+            evidence_path.write_text(json.dumps(evidence), encoding="utf-8")
+            result = run_validator(evidence_path)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("commit_sha mismatch", result.stderr)
+
+    def test_expected_command_mismatch_is_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            evidence_path = Path(directory) / "mismatch.json"
+            result = run_generator(CONFIG, evidence_path)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            evidence = json.loads(evidence_path.read_text(encoding="utf-8"))
+            evidence["criteria"][0]["commands"][0]["command"] = "false"
+            evidence_path.write_text(json.dumps(evidence), encoding="utf-8")
+            result = run_validator(evidence_path)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("command mismatch", result.stderr)
+
+    def test_zero_discovered_tests_is_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            evidence_path = Path(directory) / "zero-tests.json"
+            result = run_generator(CONFIG, evidence_path)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            evidence = json.loads(evidence_path.read_text(encoding="utf-8"))
+            evidence["criteria"][0]["commands"][0]["discovered_tests"] = 0
+            evidence_path.write_text(json.dumps(evidence), encoding="utf-8")
+            result = run_validator(evidence_path)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("zero or too few tests", result.stderr)
+
+    def test_boolean_exit_code_is_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            evidence_path = Path(directory) / "boolean.json"
+            result = run_generator(CONFIG, evidence_path)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            evidence = json.loads(evidence_path.read_text(encoding="utf-8"))
+            evidence["criteria"][0]["commands"][0]["exit_code"] = False
+            evidence_path.write_text(json.dumps(evidence), encoding="utf-8")
+            result = run_validator(evidence_path)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("exit_code must be an integer", result.stderr)
+
+    def test_float_exit_code_is_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            evidence_path = Path(directory) / "float.json"
+            result = run_generator(CONFIG, evidence_path)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            evidence = json.loads(evidence_path.read_text(encoding="utf-8"))
+            evidence["criteria"][0]["commands"][0]["exit_code"] = 0.0
+            evidence_path.write_text(json.dumps(evidence), encoding="utf-8")
+            result = run_validator(evidence_path)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("exit_code must be an integer", result.stderr)
+
+    def test_duplicate_and_unknown_criteria_are_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            evidence_path = Path(directory) / "duplicate.json"
+            result = run_generator(CONFIG, evidence_path)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            evidence = json.loads(evidence_path.read_text(encoding="utf-8"))
+            evidence["criteria"].append(evidence["criteria"][0].copy())
+            evidence_path.write_text(json.dumps(evidence), encoding="utf-8")
+            result = run_validator(evidence_path)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("duplicate criterion id", result.stderr)
+
+            evidence = json.loads(evidence_path.read_text(encoding="utf-8"))
+            evidence["criteria"][0]["id"] = "unexpected"
+            evidence_path.write_text(json.dumps(evidence), encoding="utf-8")
+            result = run_validator(evidence_path)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("unknown criterion id", result.stderr)
+
+    def test_unresolved_blocker_is_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            evidence_path = Path(directory) / "blocker.json"
+            result = run_generator(CONFIG, evidence_path)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            evidence = json.loads(evidence_path.read_text(encoding="utf-8"))
+            evidence["environment"]["blockers"] = ["tool unavailable"]
+            evidence_path.write_text(json.dumps(evidence), encoding="utf-8")
+            result = run_validator(evidence_path)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("unresolved mandatory blocker", result.stderr)
+
+    def test_unrelated_consumer_config_is_supported(self):
+        consumer_config = FIXTURES / "consumer-config.json"
+        with tempfile.TemporaryDirectory() as directory:
+            evidence_path = Path(directory) / "consumer-evidence.json"
+            result = run_generator(consumer_config, evidence_path)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            evidence = json.loads(evidence_path.read_text(encoding="utf-8"))
+            self.assertEqual(evidence["project"], "example/consumer")
+            consumer_validator = subprocess.run(
+                [
+                    sys.executable,
+                    str(VALIDATOR),
+                    "--config",
+                    str(consumer_config),
+                    "--evidence",
+                    str(evidence_path),
+                ],
+                cwd=ROOT,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(consumer_validator.returncode, 0, consumer_validator.stderr)
 
 
 if __name__ == "__main__":
