@@ -47,6 +47,34 @@ def run_generator(config, evidence, commit=None):
     )
 
 
+class WorkflowConfigTests(unittest.TestCase):
+    def test_supported_runtime_and_action_pins_are_consistent(self):
+        workflow = (ROOT / ".github" / "workflows" / "acceptance.yml").read_text(
+            encoding="utf-8"
+        )
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        adr = (
+            ROOT / "docs" / "adr" / "0001-python-standard-library.md"
+        ).read_text(encoding="utf-8")
+
+        self.assertIn('python-version: "3.14.10"', workflow)
+        self.assertIn("Python 3.14.10", readme)
+        self.assertIn("Python 3.14.10", adr)
+        self.assertNotIn("3.12.8", workflow)
+        self.assertNotIn("3.12.8", readme)
+        self.assertNotIn("3.12.8", adr)
+        self.assertIn(
+            "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+            workflow,
+        )
+        self.assertIn(
+            "actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0",
+            workflow,
+        )
+        self.assertIn("persist-credentials: false", workflow)
+        self.assertIn("name: acceptance-tests", workflow)
+
+
 class EvidenceAcceptanceTests(unittest.TestCase):
     def setUp(self):
         if os.environ.get("W01_GENERATING_EVIDENCE") == "1":

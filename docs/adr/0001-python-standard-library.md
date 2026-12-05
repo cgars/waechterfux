@@ -16,7 +16,7 @@ Use Python 3 with the standard library (`unittest` and `json`) as the initial ba
 python -m unittest discover -s tests -v
 ```
 
-CI and local contributors execute the same command. CI pins Python 3.12.8; local documentation requires Python 3.12.8 or a compatible 3.12 patch runtime. No third-party package installation or paid service is required.
+CI and local contributors execute the same command. CI pins Python 3.14.10; local documentation requires Python 3.14.10. The official `actions/python-versions` manifest lists stable cross-platform artifacts for Linux 26.04, macOS, and Windows x64. No third-party package installation or paid service is required.
 
 ## Consequences
 

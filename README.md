@@ -11,7 +11,7 @@ Reusable architecture and security governance for Fux projects.
 
 ## Local commands
 
-W01 uses Python 3.12.8 and the standard library only. Python 3.12.8 or a compatible 3.12 patch release is the documented local runtime; CI pins 3.12.8. From a clean checkout:
+W01 uses Python 3.14.10 and the standard library only. Python 3.14.10 is the documented local runtime and the CI pin. It is listed by the official `actions/python-versions` manifest with Linux 26.04, macOS, and Windows x64 artifacts. From a clean checkout:
 
 ```text
 python -m unittest discover -s tests -v
