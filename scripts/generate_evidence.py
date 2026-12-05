@@ -205,8 +205,12 @@ def main(argv):
     config, error = load_config(args.config)
     if error:
         commit = args.commit or git_commit()
+        if isinstance(commit, str) and re.fullmatch(r"[0-9a-fA-F]{40}", commit):
+            commit = commit.lower()
+        else:
+            commit = None
         blocker = f"generation could not start: {error}"
-        failure = failed_evidence("", commit.lower() if commit else None, blocker)
+        failure = failed_evidence("", commit, blocker)
         write_error = atomic_write_json(evidence_path, failure)
         if write_error:
             return fail(write_error)
