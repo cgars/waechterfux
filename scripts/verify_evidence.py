@@ -96,7 +96,7 @@ def validate(config_path, evidence_path):
     if error:
         return fail(error)
     if not isinstance(evidence, dict):
-        return fail("evidence root must be be a JSON object")
+        return fail("evidence root must be a JSON object")
     if evidence.get("schema_version") != 1:
         return fail("unsupported evidence schema_version")
     if evidence.get("generator") != "waechterfux-generate-evidence/v1":
