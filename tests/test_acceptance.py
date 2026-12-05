@@ -181,6 +181,17 @@ class EvidenceAcceptanceTests(unittest.TestCase):
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("unknown criterion id", result.stderr)
 
+    def test_duplicate_configured_criterion_is_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            config_path = Path(directory) / "duplicate-config.json"
+            config = json.loads(CONFIG.read_text(encoding="utf-8"))
+            config["criteria"].append(config["criteria"][0].copy())
+            config_path.write_text(json.dumps(config), encoding="utf-8")
+            evidence_path = Path(directory) / "evidence.json"
+            result = run_generator(config_path, evidence_path)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("duplicate configured criterion id", result.stderr)
+
     def test_unresolved_blocker_is_rejected(self):
         with tempfile.TemporaryDirectory() as directory:
             evidence_path = Path(directory) / "blocker.json"
