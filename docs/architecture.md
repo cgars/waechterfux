@@ -10,6 +10,7 @@
 6. **Maintainer** approves or rejects a PR and may later configure branch protection.
 
 Machine-generated evidence is created by executing the commands from a validated JSON config. The evidence validator requires the current checkout SHA, exact project and command definitions, integer zero exit codes, passed status, and a minimum discovered-test count. It does not independently attest PR-controlled generator code.
+Before generation starts, the generator invalidates the prior output. Launch exceptions, configuration/commit resolution errors, interruption, and output-write errors are recorded as failure evidence or leave no success artifact; successful and failed JSON are atomically replaced in the output directory where supported. This is repository-local protection, not a cross-process lock or independent attestation.
 
 ## Data flow and trust boundaries
 

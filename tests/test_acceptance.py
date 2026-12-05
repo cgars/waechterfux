@@ -4,6 +4,8 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import importlib.util
+from unittest import mock
 from pathlib import Path
 
 
@@ -12,6 +14,10 @@ VALIDATOR = ROOT / "scripts" / "verify_evidence.py"
 GENERATOR = ROOT / "scripts" / "generate_evidence.py"
 FIXTURES = ROOT / "tests" / "fixtures"
 CONFIG = FIXTURES / "w01-config.json"
+
+spec = importlib.util.spec_from_file_location("generate_evidence", GENERATOR)
+generate_evidence = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(generate_evidence)
 
 
 def run_validator(path):
@@ -231,6 +237,133 @@ class EvidenceAcceptanceTests(unittest.TestCase):
             result = run_validator(evidence_path)
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("unresolved mandatory blocker", result.stderr)
+
+    def test_launch_oserror_invalidates_previous_success(self):
+        for launch_error in (
+            FileNotFoundError("configured executable unavailable"),
+            PermissionError("configured executable cannot be launched"),
+        ):
+            with self.subTest(error=launch_error.__class__.__name__):
+                with tempfile.TemporaryDirectory() as directory:
+                    evidence_path = Path(directory) / "evidence.json"
+                    consumer_config = FIXTURES / "consumer-config.json"
+                    commit = subprocess.run(
+                        ["git", "rev-parse", "HEAD"],
+                        cwd=ROOT,
+                        capture_output=True,
+                        text=True,
+                        check=True,
+                    ).stdout.strip()
+
+                    result = run_generator(consumer_config, evidence_path, commit)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    validator = subprocess.run(
+                        [
+                            sys.executable,
+                            str(VALIDATOR),
+                            "--config",
+                            str(consumer_config),
+                            "--evidence",
+                            str(evidence_path),
+                        ],
+                        cwd=ROOT,
+                        capture_output=True,
+                        text=True,
+                        check=False,
+                    )
+                    self.assertEqual(validator.returncode, 0, validator.stderr)
+
+                    with mock.patch.object(
+                        generate_evidence.subprocess,
+                        "run",
+                        side_effect=launch_error,
+                    ):
+                        rerun = generate_evidence.main([
+                            "--config",
+                            str(consumer_config),
+                            "--evidence",
+                            str(evidence_path),
+                            "--commit",
+                            commit,
+                        ])
+                    self.assertNotEqual(rerun, 0)
+                    self.assertTrue(evidence_path.is_file())
+
+                    remaining = subprocess.run(
+                        [
+                            sys.executable,
+                            str(VALIDATOR),
+                            "--config",
+                            str(consumer_config),
+                            "--evidence",
+                            str(evidence_path),
+                        ],
+                        cwd=ROOT,
+                        capture_output=True,
+                        text=True,
+                        check=False,
+                    )
+                    self.assertNotEqual(remaining.returncode, 0)
+
+    def test_config_error_invalidates_previous_success(self):
+        with tempfile.TemporaryDirectory() as directory:
+            evidence_path = Path(directory) / "evidence.json"
+            evidence_path.write_text(
+                json.dumps({"schema_version": 1, "generator": "old-success"}),
+                encoding="utf-8",
+            )
+            result = generate_evidence.main([
+                "--config",
+                str(Path(directory) / "missing-config.json"),
+                "--evidence",
+                str(evidence_path),
+            ])
+            self.assertNotEqual(result, 0)
+            if evidence_path.is_file():
+                remaining = json.loads(evidence_path.read_text(encoding="utf-8"))
+                self.assertNotEqual(remaining.get("generator"), "old-success")
+
+    def test_interruption_is_recorded_as_failure(self):
+        with tempfile.TemporaryDirectory() as directory:
+            evidence_path = Path(directory) / "evidence.json"
+            commit = subprocess.run(
+                ["git", "rev-parse", "HEAD"],
+                cwd=ROOT,
+                capture_output=True,
+                text=True,
+                check=True,
+            ).stdout.strip()
+            with mock.patch.object(
+                generate_evidence.subprocess,
+                "run",
+                side_effect=KeyboardInterrupt(),
+            ):
+                result = generate_evidence.main([
+                    "--config",
+                    str(FIXTURES / "consumer-config.json"),
+                    "--evidence",
+                    str(evidence_path),
+                    "--commit",
+                    commit,
+                ])
+            self.assertNotEqual(result, 0)
+            self.assertTrue(evidence_path.is_file())
+            evidence = json.loads(evidence_path.read_text(encoding="utf-8"))
+            self.assertTrue(evidence["environment"]["blockers"])
+
+    def test_output_directory_write_error_is_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            evidence_path = Path(directory) / "evidence"
+            evidence_path.mkdir()
+            result = generate_evidence.main([
+                "--config",
+                str(FIXTURES / "consumer-config.json"),
+                "--evidence",
+                str(evidence_path),
+                "--commit",
+                "1" * 40,
+            ])
+            self.assertNotEqual(result, 0)
 
     def test_unrelated_consumer_config_is_supported(self):
         consumer_config = FIXTURES / "consumer-config.json"

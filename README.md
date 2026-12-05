@@ -23,7 +23,7 @@ The final command is expected to print `PASS`. The suite must discover at least 
 
 ## Test strategy
 
-The baseline suite verifies machine-generated commit-bound evidence, positive and consumer configurations, strict types, stale commits, command mismatches, missing evidence, unknown/duplicate criteria, unresolved blockers, zero discovered tests, and failed mandatory commands. Tests are in `tests/test_acceptance.py`; fixtures are in `tests/fixtures/`. A failing test or missing mandatory evidence produces a nonzero exit.
+The baseline suite verifies machine-generated commit-bound evidence, positive and consumer configurations, strict types, stale commits, command mismatches, missing evidence, unknown/duplicate criteria, unresolved blockers, zero discovered tests, failed mandatory commands, `FileNotFoundError`/`PermissionError` launch failures, interruption, config errors, and output-write errors. Tests are in `tests/test_acceptance.py`; fixtures are in `tests/fixtures/`. A failing test or missing mandatory evidence produces a nonzero exit.
 
 ## Contributor workflow
 
