@@ -1,0 +1,14 @@
+{
+  "project": "example/consumer",
+  "criteria": [
+    {
+      "id": "consumer-check",
+      "commands": [
+        {
+          "argv": ["python", "-c", "print('consumer fixture passed')"],
+          "minimum_discovered_tests": 0
+        }
+      ]
+    }
+  ]
+}

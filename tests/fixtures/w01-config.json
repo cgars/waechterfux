@@ -1,0 +1,50 @@
+{
+  "project": "cgars/waechterfux",
+  "criteria": [
+    {
+      "id": "clean-checkout",
+      "commands": [
+        {
+          "argv": ["python", "-m", "unittest", "discover", "-s", "tests", "-v"],
+          "minimum_discovered_tests": 1
+        }
+      ]
+    },
+    {
+      "id": "positive-fixture",
+      "commands": [
+        {
+          "argv": ["python", "-m", "unittest", "discover", "-s", "tests", "-v"],
+          "minimum_discovered_tests": 1
+        }
+      ]
+    },
+    {
+      "id": "negative-fixtures",
+      "commands": [
+        {
+          "argv": ["python", "-m", "unittest", "discover", "-s", "tests", "-v"],
+          "minimum_discovered_tests": 1
+        }
+      ]
+    },
+    {
+      "id": "ci-same-tests",
+      "commands": [
+        {
+          "argv": ["python", "-m", "unittest", "discover", "-s", "tests", "-v"],
+          "minimum_discovered_tests": 1
+        }
+      ]
+    },
+    {
+      "id": "pr-evidence",
+      "commands": [
+        {
+          "argv": ["python", "scripts/verify_template.py"],
+          "minimum_discovered_tests": 0
+        }
+      ]
+    }
+  ]
+}
